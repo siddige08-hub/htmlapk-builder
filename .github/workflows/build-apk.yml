@@ -1,31 +1,72 @@
 name: Build APK
+
 on:
   workflow_dispatch:
   push:
-    paths: ['site/**', 'app/**', 'build.gradle', 'settings.gradle', 'gradle.properties']
-permissions: { contents: read }
+    paths:
+      - 'site/**'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+
       - name: Copy site into Android assets
-        run: rm -rf app/src/main/assets/* && cp -R site/. app/src/main/assets/
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
+        run: |
+          rm -rf app/src/main/assets/*
+          cp -R site/. app/src/main/assets/
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
       - name: Create Gradle wrapper
         run: gradle wrapper --gradle-version 8.9
-      - name: Decode signing key
-        env: { KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }} }
-        run: echo "$KEYSTORE_B64" | base64 --decode > release.jks
-      - name: Build signed APK
+
+      - name: Check signing secrets
         env:
-          STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          KEYSTORE_B64: "${{ secrets.RELEASE_KEYSTORE_BASE64 }}"
+          STORE_PASSWORD: "${{ secrets.RELEASE_KEYSTORE_PASSWORD }}"
+          KEY_ALIAS: "${{ secrets.RELEASE_KEY_ALIAS }}"
+          KEY_PASSWORD: "${{ secrets.RELEASE_KEY_PASSWORD }}"
+        run: |
+          test -n "$KEYSTORE_B64" || (echo "Missing RELEASE_KEYSTORE_BASE64" && exit 1)
+          test -n "$STORE_PASSWORD" || (echo "Missing RELEASE_KEYSTORE_PASSWORD" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing RELEASE_KEY_ALIAS" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing RELEASE_KEY_PASSWORD" && exit 1)
+
+      - name: Decode signing key
+        env:
+          KEYSTORE_B64: "${{ secrets.RELEASE_KEYSTORE_BASE64 }}"
+        run: echo "$KEYSTORE_B64" | base64 --decode > release.jks
+
+      - name: Build signed release APK
+        env:
+          STORE_PASSWORD: "${{ secrets.RELEASE_KEYSTORE_PASSWORD }}"
+          KEY_ALIAS: "${{ secrets.RELEASE_KEY_ALIAS }}"
+          KEY_PASSWORD: "${{ secrets.RELEASE_KEY_PASSWORD }}"
         run: ./gradlew assembleRelease -PSTORE_FILE="$GITHUB_WORKSPACE/release.jks" -PSTORE_PASSWORD="$STORE_PASSWORD" -PKEY_ALIAS="$KEY_ALIAS" -PKEY_PASSWORD="$KEY_PASSWORD" --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: htmlapk-release, path: app/build/outputs/apk/release/app-release.apk, retention-days: 1 }
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: htmlapk-release
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
