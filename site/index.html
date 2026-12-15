@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أداة كروت Suda-Net المتطورة</title>
+<!-- مكتبات Excel والباركود -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+  :root {
+    --bg-color: #0f172a;
+    --panel-bg: #1e293b;
+    --accent-color: #3b82f6;
+    --success-color: #10b981;
+    --text-main: #f8fafc;
+    --border-color: #334155;
+  }
+
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-main);
+    margin: 0; padding: 15px;
+    direction: rtl; text-align: center;
+  }
+
+  /* واجهة طلب التفعيل برقم الجهاز */
+  #loginOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: #0f172a; z-index: 9999;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; box-sizing: border-box;
+  }
+
+  .login-card {
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    padding: 25px; border-radius: 16px;
+    width: 100%; max-width: 380px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    text-align: right;
+  }
+
+  .login-card h3 { margin-top: 0; color: #38bdf8; font-size: 18px; text-align: center; }
+  .login-card label { font-size: 12px; margin-top: 10px; display: block; color: #cbd5e1; }
+  
+  .dev-id-box {
+    background: #0f172a; border: 1px dashed #38bdf8;
+    padding: 10px; border-radius: 8px; font-family: monospace;
+    font-size: 15px; color: #38bdf8; text-align: center;
+    font-weight: bold; margin-top: 5px; user-select: all;
+  }
+
+  .login-card input {
+    width: 100%; padding: 12px; margin-top: 5px;
+    background: #0f172a; border: 1px solid var(--border-color);
+    border-radius: 8px; color: #fff; font-size: 14px; box-sizing: border-box;
+  }
+
+  .btn-login {
+    width: 100%; background: var(--accent-color);
+    color: white; border: none; padding: 12px;
+    border-radius: 8px; font-weight: bold; margin-top: 15px;
+    cursor: pointer; font-size: 14px;
+  }
+
+  .btn-copy {
+    width: 100%; background: #334155;
+    color: #38bdf8; border: 1px solid var(--border-color); padding: 8px;
+    border-radius: 6px; font-size: 12px; margin-top: 6px; cursor: pointer;
+  }
+
+  .error-msg {
+    color: #ef4444; font-size: 12px; margin-top: 12px;
+    text-align: center; display: none; line-height: 1.5;
+    background: rgba(239, 68, 68, 0.1); padding: 8px; border-radius: 6px;
+  }
+
+  /* الأداة الرئيسية (تكون مخفية حتى يتم إدخال كود التفعيل الصحيح) */
+  #mainApp { display: none; }
+
+  /* باقي تنسيقات الأداة */
+  .control-panel {
+    background: var(--panel-bg); padding: 15px; border-radius: 12px;
+    margin-bottom: 20px; max-width: 500px; margin-left: auto; margin-right: auto;
+    border: 1px solid var(--border-color); text-align: right;
+  }
+  label { font-weight: 600; display: block; margin-bottom: 4px; margin-top: 10px; font-size: 11px; }
+  input[type="text"], input[type="date"], input[type="file"], input[type="number"], select, textarea, input[type="range"] {
+    width: 100%; padding: 10px; box-sizing: border-box; background-color: #0f172a;
+    border: 1px solid var(--border-color); border-radius: 8px; font-size: 13px; color: #fff; margin-bottom: 8px;
+  }
+  .row-inputs { display: flex; gap: 8px; } .row-inputs > div { flex: 1; }
+  textarea { height: 70px; resize: vertical; }
+  .preview-section { background: #0f172a; padding: 12px; border-radius: 10px; border: 1px dashed var(--border-color); margin-bottom: 15px; }
+  .preview-title { font-size: 11px; color: #38bdf8; margin-bottom: 8px; font-weight: bold; }
+  .stats-info { background: #0f172a; padding: 8px; border-radius: 6px; font-size: 12px; color: #38bdf8; margin-bottom: 10px; border: 1px dashed var(--border-color); text-align: center; }
+  .file-box { border: 2px dashed var(--border-color); background: #0f172a; padding: 8px; border-radius: 8px; margin-bottom: 8px; text-align: center; }
+  .btn-group { display: flex; gap: 8px; margin-top: 12px; }
+  button { flex: 1; border: none; padding: 12px; font-size: 14px; font-weight: 600; border-radius: 8px; cursor: pointer; }
+  .btn-generate { background-color: var(--success-color); color: white; }
+  .btn-print { background-color: var(--accent-color); color: white; }
+  .card-container { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; justify-items: center; max-width: 1000px; margin: 0 auto; }
+  .card { position: relative; width: 266px; height: 147px; background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); background-size: cover; background-position: center; border: 1.5px solid #3b82f6; border-radius: 10px; color: #ffffff; overflow: hidden; box-sizing: border-box; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4); text-align: right; padding: 8px; display: flex; flex-direction: column; justify-content: space-between; }
+  .card-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed rgba(59, 130, 246, 0.3); padding-bottom: 4px; margin-bottom: 4px; }
+  .net-title { font-size: 11px; font-weight: bold; color: #38bdf8; text-shadow: 0 1px 2px #000; }
+  .badges-group { display: flex; gap: 4px; }
+  .badge-price { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; font-size: 8px; font-weight: bold; padding: 2px 5px; border-radius: 3px; }
+  .badge-duration { background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff; font-size: 8px; font-weight: bold; padding: 2px 5px; border-radius: 3px; }
+  .card-middle { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .fields-area { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .field-label { font-size: 7.5px; color: #cbd5e1; margin-bottom: 1px; font-weight: bold; text-shadow: 0 1px 2px #000; }
+  .field-box { background: #ffffff; color: #0f172a; font-weight: bold; font-size: 10.5px; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; letter-spacing: 0.5px; border: 1px solid #cbd5e1; transition: all 0.2s ease; margin: 0 auto; }
+  .qrcode-box { background: #ffffff; padding: 2px; border-radius: 4px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .qrcode-box img, .qrcode-box canvas { width: 40px !important; height: 40px !important; }
+  .card-bottom { display: flex; justify-content: space-between; font-size: 7px; color: #cbd5e1; direction: ltr; border-top: 1px solid rgba(51, 65, 85, 0.5); padding-top: 3px; text-shadow: 0 1px 2px #000; }
+  .exp-box { background: rgba(239, 68, 68, 0.3); color: #fca5a5; padding: 1px 3px; border-radius: 2px; font-weight: bold; }
+
+  @media print {
+    body { background-color: #ffffff; padding: 0; }
+    .control-panel, #loginOverlay, .preview-section { display: none !important; }
+    .card-container { gap: 4px; }
+    .card { box-shadow: none; border-radius: 0; }
+    @page { size: A4; margin: 4mm; }
+  }
+</style>
+</head>
+<body>
+
+<!-- شاشة طلب كود التفعيل -->
+<div id="loginOverlay">
+  <div class="login-card">
+    <h3>🔐 تفعيل أداة Suda-Net</h3>
+    <label>معرّف الجهاز الخاص بك (أرسله للدعم الفني):</label>
+    <div class="dev-id-box" id="displayDeviceId">DEV-LOADING...</div>
+    <button class="btn-copy" onclick="copyDevId()">📋 نسخ معرّف الجهاز</button>
+    
+    <label>كود التفعيل (License Key):</label>
+    <input type="text" id="licenseKeyInput" placeholder="أدخل الكود الذي استلمته من الدعم">
+
+    <button class="btn-login" onclick="verifyActivation()">تفعيل الأداة الآن</button>
+    <div class="error-msg" id="loginError">كود التفعيل غير صحيح لهذا الجهاز!</div>
+  </div>
+</div>
+
+<!-- الأداة الرئيسية -->
+<div id="mainApp">
+  <h2>أداة كروت Suda-Net المتطورة</h2>
+
+  <div class="control-panel">
+    <div class="preview-section">
+      <div class="preview-title" id="previewTitleInfo">👁️ معاينة حية لشكل الكرت:</div>
+      <div style="display: inline-block;">
+        <div class="card" id="livePreviewCard"></div>
+      </div>
+    </div>
+
+    <div class="row-inputs">
+      <div>
+        <label>📐 عرض الكرت (بكسل):</label>
+        <input type="number" id="cardWidthInput" value="266" oninput="updateLivePreview()">
+      </div>
+      <div>
+        <label>📏 ارتفاع الكرت (بكسل):</label>
+        <input type="number" id="cardHeightInput" value="147" oninput="updateLivePreview()">
+      </div>
+    </div>
+
+    <div class="row-inputs">
+      <div>
+        <label>↔️ طول (عرض) الشريط (<span id="boxWidthVal">100</span>%):</label>
+        <input type="range" id="boxWidthScale" min="40" max="100" step="5" value="100" oninput="updateLivePreview()">
+      </div>
+      <div>
+        <label>↕️ ارتفاع الشريط (<span id="boxHeightVal">22</span>px):</label>
+        <input type="range" id="boxHeightScale" min="16" max="38" step="1" value="22" oninput="updateLivePreview()">
+      </div>
+    </div>
+
+    <div>
+      <label>🔤 حجم خط النص داخل الشريط (<span id="fontSizeVal">10.5</span>px):</label>
+      <input type="range" id="fontSizeScale" min="8" max="16" step="0.5" value="10.5" oninput="updateLivePreview()">
+    </div>
+
+    <label>🎨 رفع قالب كرت خاص بك (صورة PNG أو JPG):</label>
+    <div class="file-box"><input type="file" id="bgImageInput" accept="image/png, image/jpeg"></div>
+
+    <label>📌 اسم الشبكة:</label>
+    <input type="text" id="netName" value="Suda-Net" oninput="updateLivePreview()">
+
+    <div class="row-inputs">
+      <div>
+        <label>💰 قيمة المبلغ:</label>
+        <input type="text" id="cardPriceValue" value="5" oninput="updateLivePreview()">
+      </div>
+      <div>
+        <label>💱 العملة:</label>
+        <select id="cardCurrency" onchange="updateLivePreview()">
+          <option value="SAR">SAR - ريال سعودي</option>
+          <option value="SDG" selected>SDG - جنيه سوداني</option>
+          <option value="USD">USD - دولار أمريكي</option>
+          <option value="AED">AED - درهم إماراتي</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row-inputs">
+      <div>
+        <label>⏱️ المدة:</label>
+        <input type="text" id="cardDuration" value="1 يوم" oninput="updateLivePreview()">
+      </div>
+      <div>
+        <label>📅 تاريخ النهاية:</label>
+        <input type="date" id="expiryDate" onchange="updateLivePreview()">
+      </div>
+    </div>
+
+    <label>📞 معلومات الدعم الفني:</label>
+    <input type="text" id="supportPhone" placeholder="مثال: +966500000000" oninput="updateLivePreview()">
+
+    <label>🌐 رابط صفحة الدخول (لتوليد الباركود QR):</label>
+    <input type="text" id="loginUrl" value="http://192.168.88.1" oninput="updateLivePreview()">
+
+    <label>⚙️ نوع الكرت:</label>
+    <select id="cardTypeMode" onchange="updateLivePreview()">
+      <option value="both">اسم المستخدم + كلمة المرور</option>
+      <option value="user_only">اسم المستخدم فقط</option>
+    </select>
+
+    <label>📁 رفع ملف اليوزرات (Excel/CSV):</label>
+    <div class="file-box"><input type="file" id="usersFileInput" accept=".xlsx, .xls, .csv, .txt"></div>
+
+    <label>📋 أو الصق البيانات يدوياً:</label>
+    <textarea id="usersInput" placeholder="User01 Pass123\nUser02 Pass456"></textarea>
+
+    <div class="stats-info" id="statsInfo">📊 جاهز لتوليد جميع الكروت...</div>
+    
+    <div class="btn-group">
+      <button class="btn-generate" onclick="generateCards()">⚡ توليد جميع الكروت</button>
+      <button class="btn-print" onclick="window.print()">🖨️ طباعة / PDF</button>
+    </div>
+  </div>
+
+  <div class="card-container" id="cardsContainer"></div>
+</div>
+
+<script>
+const SECRET_SALT = "SudaNet_Offline_License_2026";
+
+// الحصول على المعرف الفريد للجهاز
+function getDeviceId() {
+  let devId = localStorage.getItem('suda_hw_device_id');
+  if (!devId) {
+    devId = 'DEV-' + Math.random().toString(36).substr(2, 6).toUpperCase();
+    localStorage.setItem('suda_hw_device_id', devId);
+  }
+  return devId;
+}
+
+// التفعيل والتحقق أوفلاين
+function verifyActivation() {
+  const currentDevId = getDeviceId();
+  const inputKey = document.getElementById('licenseKeyInput').value.trim().toUpperCase();
+  const errBox = document.getElementById('loginError');
+
+  // حساب الكود المتوقع للجهاز
+  let hash = 0;
+  const str = currentDevId + SECRET_SALT;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  const expectedKey = "SN-" + Math.abs(hash).toString(16).toUpperCase();
+
+  if (inputKey === expectedKey) {
+    localStorage.setItem('suda_app_is_activated', 'true');
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    updateLivePreview();
+  } else {
+    errBox.style.display = 'block';
+  }
+}
+
+function copyDevId() {
+  const devId = getDeviceId();
+  navigator.clipboard.writeText(devId);
+  alert("تم نسخ معرّف الجهاز بنجاح! أرسله للدعم الفني.");
+}
+
+// التحقق عند تشغيل التطبيق
+window.addEventListener('DOMContentLoaded', () => {
+  const devId = getDeviceId();
+  document.getElementById('displayDeviceId').innerText = devId;
+
+  if (localStorage.getItem('suda_app_is_activated') === 'true') {
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    updateLivePreview();
+  }
+});
+
+/* ---------------- أجهزة توليد الكروت ---------------- */
+document.getElementById('expiryDate').valueAsDate = new Date();
+let customBgDataUrl = '';
+
+document.getElementById('bgImageInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(event) {
+    customBgDataUrl = event.target.result;
+    updateLivePreview();
+  };
+  reader.readAsDataURL(file);
+});
+
+function updateCardContent(cardElement, item, width, height) {
+  const netName = document.getElementById('netName').value || 'Suda-Net';
+  const priceVal = document.getElementById('cardPriceValue').value || '5';
+  const currencySel = document.getElementById('cardCurrency').value || 'SDG';
+  const cardPriceText = `${priceVal} ${currencySel}`;
+  const cardDuration = document.getElementById('cardDuration').value || '1 يوم';
+  const expiryDate = document.getElementById('expiryDate').value || 'N/A';
+  const supportPhone = document.getElementById('supportPhone').value;
+  const mode = document.getElementById('cardTypeMode').value;
+  const boxW = document.getElementById('boxWidthScale').value || 100;
+  const boxH = document.getElementById('boxHeightScale').value || 22;
+  const fontS = document.getElementById('fontSizeScale').value || 10.5;
+
+  cardElement.style.width = width + 'px';
+  cardElement.style.height = height + 'px';
+
+  if (customBgDataUrl) {
+    cardElement.style.backgroundImage = `url(${customBgDataUrl})`;
+  } else {
+    cardElement.style.backgroundImage = '';
+  }
+
+  let middleHtml = '';
+  if (mode === 'both') {
+    middleHtml = `
+      <div class="fields-area">
+        <div>
+          <div class="field-label">اسم المستخدم</div>
+          <div class="field-box" style="width:${boxW}%; height:${boxH}px; font-size:${fontS}px;">${item ? item.user : 'DEMO-USER'}</div>
+        </div>
+        <div>
+          <div class="field-label">كلمة المرور</div>
+          <div class="field-box" style="width:${boxW}%; height:${boxH}px; font-size:${fontS}px;">${item ? (item.pass || '---') : '123456'}</div>
+        </div>
+      </div>
+    `;
+  } else {
+    middleHtml = `
+      <div class="fields-area" style="justify-content: center;">
+        <div>
+          <div class="field-label">اسم المستخدم (كود الكرت)</div>
+          <div class="field-box" style="width:${boxW}%; height:${Math.max(boxH, 28)}px; font-size:${fontS}px;">${item ? item.user : 'DEMO-VOUCHER'}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  cardElement.innerHTML = `
+    <div class="card-top">
+      <span class="net-title">${netName}</span>
+      <div class="badges-group">
+        <span class="badge-price">${cardPriceText}</span>
+        <span class="badge-duration">${cardDuration}</span>
+      </div>
+    </div>
+    <div class="card-middle">
+      ${middleHtml}
+      <div class="qrcode-box" id="${item ? item.qrId : 'previewQr'}"></div>
+    </div>
+    <div class="card-bottom">
+      <span>${supportPhone ? 'Sup: ' + supportPhone : ''}</span>
+      <span class="exp-box">Exp: ${expiryDate}</span>
+    </div>
+  `;
+}
+
+function updateLivePreview() {
+  const w = document.getElementById('cardWidthInput').value || 266;
+  const h = document.getElementById('cardHeightInput').value || 147;
+  const boxW = document.getElementById('boxWidthScale').value || 100;
+  const boxH = document.getElementById('boxHeightScale').value || 22;
+  const fontS = document.getElementById('fontSizeScale').value || 10.5;
+
+  document.getElementById('boxWidthVal').innerText = boxW;
+  document.getElementById('boxHeightVal').innerText = boxH;
+  document.getElementById('fontSizeVal').innerText = fontS;
+
+  const previewCard = document.getElementById('livePreviewCard');
+  if (previewCard) updateCardContent(previewCard, null, w, h);
+
+  const loginUrl = document.getElementById('loginUrl').value || 'http://192.168.88.1';
+  const qrContainer = document.getElementById('previewQr');
+  if (qrContainer) {
+    qrContainer.innerHTML = '';
+    try {
+      new QRCode(qrContainer, {
+        text: loginUrl, width: 38, height: 38,
+        colorDark : "#000000", colorLight : "#ffffff",
+        correctLevel : QRCode.CorrectLevel.L
+      });
+    } catch(e) {}
+  }
+}
+
+document.getElementById('usersFileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  const fileName = file.name.toLowerCase();
+
+  if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls') || fileName.endsWith('.csv')) {
+    reader.onload = function(e) {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, {type: 'array'});
+      const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1});
+      
+      let rowsList = [];
+      json.forEach(row => {
+        if (row[0]) {
+          const u = String(row[0]).trim();
+          const p = row[1] ? String(row[1]).trim() : '';
+          if (u !== 'Username' && u !== 'أسم' && u !== 'اسم_المستخدم') {
+            rowsList.push(p ? `${u} ${p}` : u);
+          }
+        }
+      });
+      document.getElementById('usersInput').value = rowsList.join('\n');
+      document.getElementById('statsInfo').innerText = `✅ تم استخراج ${rowsList.length} كرت بنجاح!`;
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    reader.onload = function(e) {
+      document.getElementById('usersInput').value = e.target.result;
+      document.getElementById('statsInfo').innerText = `✅ تم قراءة الملف النصي!`;
+    };
+    reader.readAsText(file);
+  }
+});
+
+function generateCards() {
+  const rawText = document.getElementById('usersInput').value;
+  const w = document.getElementById('cardWidthInput').value || 266;
+  const h = document.getElementById('cardHeightInput').value || 147;
+  const loginUrl = document.getElementById('loginUrl').value || 'http://192.168.88.1';
+
+  const lines = rawText.split('\n');
+  let cardsData = [];
+  
+  lines.forEach((line, index) => {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      cardsData.push({ user: parts[0], pass: parts[1], qrId: `qr_${index}` });
+    } else if (parts.length === 1 && parts[0].length > 0) {
+      cardsData.push({ user: parts[0], pass: '', qrId: `qr_${index}` });
+    }
+  });
+
+  const container = document.getElementById('cardsContainer');
+  container.innerHTML = '';
+
+  if(cardsData.length === 0) {
+    alert('⚠️ الرجاء إدخال البيانات أو رفع ملف أولاً!');
+    return;
+  }
+
+  const estimatedPages = Math.ceil(cardsData.length / 12);
+  document.getElementById('statsInfo').innerText = `📊 إجمالي الكروت: ${cardsData.length} | في ${estimatedPages} صفحة للطباعة`;
+
+  cardsData.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    updateCardContent(card, item, w, h);
+    container.appendChild(card);
+
+    try {
+      new QRCode(document.getElementById(item.qrId), {
+        text: loginUrl, width: 38, height: 38,
+        colorDark : "#000000", colorLight : "#ffffff",
+        correctLevel : QRCode.CorrectLevel.L
+      });
+    } catch(e) {}
+  });
+}
+</script>
+
+</body>
+</html>
